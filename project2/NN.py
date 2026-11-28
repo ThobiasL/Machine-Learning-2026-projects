@@ -71,15 +71,16 @@ print("Device:", device)
 def to_tensor(data):
     return torch.tensor(data, dtype=torch.float32)
 
-
+# setting up the Neural Network model with the specified architecture and hyperparameters
 class NeuralNetwork(nn.Module):
     def __init__(self, n_numeric, category_sizes):
         super().__init__()
-        # One embedding per category column: a small learned list of numbers per category
+        # setting up one embedding layer per category column
         self.embeddings = nn.ModuleList(
             [nn.Embedding(size, min(32, (size + 1) // 2)) for size in category_sizes])
         n_features = n_numeric + sum(embedding.embedding_dim for embedding in self.embeddings)
 
+        # Setting up the linear layers with batch normalization and ReLU activation functions
         self.linear_relu_stack = nn.Sequential(
             nn.Linear(n_features, 512), nn.BatchNorm1d(512), nn.ReLU(),
             nn.Linear(512, 256), nn.BatchNorm1d(256), nn.ReLU(),
@@ -87,12 +88,13 @@ class NeuralNetwork(nn.Module):
             nn.Linear(128, 2),
         )
 
+    # Forward pass of the network, combining the numeric and embedded categorical features
     def forward(self, x_numeric, x_category):
         embedded = [embedding(x_category[:, i]) for i, embedding in enumerate(self.embeddings)]
         return self.linear_relu_stack(torch.cat([x_numeric] + embedded, dim=1))
 
 
-# Training a brand-new network on one set of training data
+# Training a network on one set of training data
 def train_model(x_numeric, x_category, y_train, learning_rate=1e-2, epochs=25, batch_size=2048):
     model = NeuralNetwork(x_numeric.shape[1], category_sizes).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=1e-5)
@@ -102,7 +104,7 @@ def train_model(x_numeric, x_category, y_train, learning_rate=1e-2, epochs=25, b
         order = torch.randperm(len(x_numeric))
         for start in range(0, len(order), batch_size):
             batch = order[start:start + batch_size]
-            if len(batch) < 2:      # BatchNorm1d can't train on a single row
+            if len(batch) < 2:
                 continue
             optimizer.zero_grad()
             prediction = model(x_numeric[batch].to(device), x_category[batch].to(device))
@@ -112,7 +114,7 @@ def train_model(x_numeric, x_category, y_train, learning_rate=1e-2, epochs=25, b
     return model
 
 
-# Predicting in large chunks so the GPU doesn't run out of memory
+# Predicting in large chunks so the GPU doesn't run out of memory.
 def predict(model, x_numeric, x_category):
     model.eval()
     with torch.no_grad():
@@ -125,7 +127,7 @@ def fit_and_score(x_train, y_train, x_evaluate, y_evaluate, ):
     x_scaler = StandardScaler().fit(x_train[numeric_columns])
     y_scaler = StandardScaler().fit(y_train)
 
-    # Numeric columns are scaled, category columns stay as whole-number codes
+    # Numeric columns are scaled, category columns stay as whole-numbers
     def make_inputs(part):
         return (to_tensor(x_scaler.transform(part[numeric_columns])),
                 torch.tensor(part[categorical_columns].to_numpy(), dtype=torch.long))
